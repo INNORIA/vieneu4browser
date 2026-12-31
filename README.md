@@ -81,6 +81,18 @@ luồng** — chậm hơn (RTF ~0.7 so với ~0.2 đa luồng trên máy để b
 quả giống hệt. Nếu thư mục `weights/` nội bộ không có file, loader tự tải từ
 `base_url` trong `weights/manifest.json`.
 
+### Tự host weights
+
+Bucket R2 của demo chỉ cho phép origin `https://innoria.github.io` và
+`http://localhost:18764` (CORS). Nếu bạn fork và deploy ở domain khác, có hai
+cách:
+
+1. Chạy `python3 scripts/build_weights.py weights` để sinh weights, đặt vào
+   `weights/` cùng gốc — loader luôn ưu tiên bản cùng gốc, không cần CORS.
+   (Khi đó nhớ đừng commit 97 MB vào git, hoặc dùng Git LFS.)
+2. Sửa `base_url` trong `weights/manifest.json` sang host của bạn **và** thêm
+   origin mới vào CORS của bucket (`wrangler r2 bucket cors set`).
+
 ## Tham số suy luận (mặc định khớp bản Python)
 
 - `steps = 16`, `cfg = 3.0`, `sway = 0` — UI cho chỉnh 4–32 bước và CFG 0–5.
