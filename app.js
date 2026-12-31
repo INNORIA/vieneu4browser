@@ -91,7 +91,7 @@ els.loadModel.addEventListener('click', () => {
   els.loadBytes.textContent = '';
   els.loadLabel.textContent = 'Khởi động worker…';
   try {
-    worker = new Worker('worker.js?v=3');
+    worker = new Worker('worker.js?v=4');
     worker.onmessage = onMessage;
     worker.onerror = (e) => {
       if (e.target === worker) fail(e.message || 'Worker lỗi');

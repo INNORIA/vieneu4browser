@@ -7,7 +7,7 @@
  */
 'use strict';
 
-importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js?v=3');
+importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js?v=4');
 
 const ORT = self.ort;
 ORT.env.wasm.wasmPaths = new URL('assets/', self.location).href;
