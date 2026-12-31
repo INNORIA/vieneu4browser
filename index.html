@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VieNeu-TTS v3 Nano — chạy trong trình duyệt</title>
 <meta name="description" content="VieNeu-TTS v3 Nano (48M tham số, 24 kHz) chạy hoàn toàn trong trình duyệt bằng ONNX Runtime Web — không server, không gửi văn bản đi đâu.">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header class="site">
@@ -26,15 +26,30 @@
   <section class="card" id="loadCard">
     <div class="load-head">
       <div>
-        <h2 id="loadTitle">Đang chuẩn bị…</h2>
-        <p id="loadNote" class="muted">Bộ weights ~98 MB chỉ tải một lần, sau đó trình duyệt cache lại.</p>
+        <h2 id="loadTitle">Chọn model</h2>
+        <p id="loadNote" class="muted" role="status">Cả hai bản đều có 11 giọng đọc và xuất âm thanh 24 kHz.</p>
       </div>
-      <span class="badge" id="loadBadge">đang tải</span>
+      <span class="badge hidden" id="loadBadge"></span>
     </div>
-    <div class="bar"><div class="bar-fill" id="barFill"></div></div>
-    <div class="load-meta">
-      <span id="loadLabel">Khởi động worker…</span>
-      <span id="loadBytes"></span>
+    <fieldset class="models" id="models" aria-labelledby="loadTitle">
+      <label class="model">
+        <input type="radio" name="model" value="lite" checked>
+        <span><strong>Lite</strong><span class="size">55,68 MB</span>
+          <small>Ưu tiên tải nhanh, tiết kiệm dữ liệu.</small></span>
+      </label>
+      <label class="model">
+        <input type="radio" name="model" value="hq">
+        <span><strong>High Quality</strong><span class="size">76,19 MB</span>
+          <small>Giữ nguyên chất lượng bản demo cũ.</small></span>
+      </label>
+    </fieldset>
+    <button id="loadModel" class="primary">Tải Lite</button>
+    <div id="progress" class="hidden">
+      <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+      <div class="load-meta">
+        <span id="loadLabel"></span>
+        <span id="loadBytes"></span>
+      </div>
     </div>
   </section>
 
@@ -99,6 +114,6 @@
   </section>
 </main>
 
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

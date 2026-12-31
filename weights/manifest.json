@@ -1,5 +1,5 @@
 {
-  "note": "Weights cho VieNeu-TTS v3 Nano (browser recipe). Sinh lại bằng tools/build_weights.py; tải từ R2 công khai, không commit vào git.",
+  "note": "Weights cho VieNeu-TTS v3 Nano (browser recipe). Sinh lại bằng scripts/build_weights.py.",
   "recipe": "vieneu-v3nano-q8xint8-fp16codec",
   "base_url": "https://pub-03e53770ce604b5884cfc1e74418ac8b.r2.dev/",
   "sample_rate": 24000,
@@ -7,23 +7,54 @@
   "files": {
     "text_encoder.int8.onnx": {
       "bytes": 6937559,
-      "sha256": "442ce9d40cac00248fa55284665379db7ba5ad3f628a78305ca14069fc9feee0"
+      "sha256": "442ce9d40cac00248fa55284665379db7ba5ad3f628a78305ca14069fc9feee0",
+      "packed": {
+        "path": "packed/text_encoder.int8.onnx.cf34b1aca4e8db69.gz",
+        "bytes": 5428395,
+        "encoding": "raw"
+      }
     },
     "duration_predictor.onnx": {
       "bytes": 727809,
-      "sha256": "20fd7fa60006d0a48ee82e0451b3f920d2052588c083c756cce669f3947c0a68"
+      "sha256": "20fd7fa60006d0a48ee82e0451b3f920d2052588c083c756cce669f3947c0a68",
+      "packed": {
+        "path": "packed/duration_predictor.onnx.50c048736f97019a.gz",
+        "bytes": 678673,
+        "encoding": "raw"
+      }
     },
     "vector_estimator.int8.onnx": {
       "bytes": 40243788,
-      "sha256": "da371bec442e5dedbff7f27f028130da8fc3dd65fdbde8dc1f190494cd0b7cd4"
+      "sha256": "da371bec442e5dedbff7f27f028130da8fc3dd65fdbde8dc1f190494cd0b7cd4",
+      "packed": {
+        "path": "packed/vector_estimator.int8.onnx.94a350c4f5722d72.gz",
+        "bytes": 27365535,
+        "encoding": "raw"
+      }
     },
     "codec_fp16io.onnx": {
       "bytes": 95985,
-      "sha256": "0aaaad0421e6652b4c4343007e30117b10dde34c291bcd6714521b8d5c2bc305"
+      "sha256": "0aaaad0421e6652b4c4343007e30117b10dde34c291bcd6714521b8d5c2bc305",
+      "packed": {
+        "path": "packed/codec_fp16io.onnx.207693d73a2e3802.gz",
+        "bytes": 10020,
+        "encoding": "raw"
+      }
     },
     "codec_fp16io.data": {
       "bytes": 49628160,
-      "sha256": "b85ea4e94efa460373fe37633acc3929e4f7c6a785c36d3fd1c440a038ed8751"
+      "sha256": "b85ea4e94efa460373fe37633acc3929e4f7c6a785c36d3fd1c440a038ed8751",
+      "packed": {
+        "path": "packed/codec_fp16io.data.59fc0e52e5be5291.gz",
+        "bytes": 42706440,
+        "encoding": "shuffle16"
+      },
+      "lite": {
+        "path": "packed/codec_fp16io.data.8880b11eea03049d.gz",
+        "bytes": 22195187,
+        "encoding": "lut8",
+        "sha256": "2de1cebeb09be1dc926bc1afd68d92c7c06ed67b01d5c9e149eb9b3f87cfba7d"
+      }
     }
   }
 }

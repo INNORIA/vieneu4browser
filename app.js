@@ -6,7 +6,7 @@
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  loadCard: $('loadCard'), loadTitle: $('loadTitle'), loadNote: $('loadNote'),
+  models: $('models'), loadModel: $('loadModel'), progress: $('progress'), loadNote: $('loadNote'),
   loadBadge: $('loadBadge'), barFill: $('barFill'), loadLabel: $('loadLabel'),
   loadBytes: $('loadBytes'), appCard: $('appCard'), statThreads: $('statThreads'),
   text: $('text'), voice: $('voice'), voiceHint: $('voiceHint'),
@@ -17,7 +17,8 @@ const els = {
 };
 
 const state = {
-  ready: false,
+  active: null,
+  loading: false,
   busy: false,
   voices: [],
   lastWav: null,          // ArrayBuffer wav 16-bit
@@ -31,9 +32,60 @@ const fmtBytes = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.round(n 
 const fmtTime = (ms) => (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(1) + ' s');
 
 // ── Worker ─────────────────────────────────────────────────────────────────
-const worker = new Worker('worker.js');
+let worker = null;
+const modelNames = { lite: 'Lite', hq: 'High Quality' };
+const selected = () => els.models.querySelector(':checked').value;
+const defaultNote = els.loadNote.textContent;
 
-worker.onmessage = (e) => {
+function syncControls() {
+  const ready = state.active === selected();
+  els.models.disabled = state.busy || state.loading;
+  els.synth.disabled = state.busy || !ready;
+  els.loadModel.classList.toggle('hidden', ready || state.busy);
+  els.loadModel.textContent = state.loading ? 'Huỷ tải' : `Tải ${modelNames[selected()]}`;
+  els.progress.classList.toggle('hidden', !state.loading);
+  els.loadBadge.classList.toggle('hidden', !state.active && !state.loading);
+  els.loadBadge.classList.toggle('ok', !!state.active);
+  els.loadBadge.classList.remove('error');
+  els.loadBadge.textContent = state.loading ? 'đang tải' : `${modelNames[state.active]} đang dùng`;
+  els.loadNote.textContent = state.loading ? `Đang nạp ${modelNames[selected()]}…`
+    : !state.active ? defaultNote
+    : ready ? `${state.voices.length} giọng đọc · ${state.lexiconWords.toLocaleString('vi-VN')} mục từ điển phiên âm.`
+    : `Bấm Tải ${modelNames[selected()]} để chuyển model. Văn bản và các thiết lập sẽ được giữ lại.`;
+}
+
+function terminateWorker() {
+  worker?.terminate();
+  worker = null;
+  state.active = null;
+  state.loading = false;
+  els.statThreads.textContent = '—';
+}
+
+els.models.addEventListener('change', syncControls);
+els.loadModel.addEventListener('click', () => {
+  const cancel = state.loading;
+  terminateWorker();
+  state.loading = !cancel;
+  syncControls();
+  if (cancel) return;
+  els.barFill.style.width = '0%';
+  els.loadBytes.textContent = '';
+  els.loadLabel.textContent = 'Khởi động worker…';
+  try {
+    worker = new Worker('worker.js?v=2');
+    worker.onmessage = onMessage;
+    worker.onerror = (e) => {
+      if (e.target === worker) fail(e.message || 'Worker lỗi');
+    };
+    worker.postMessage({ type: 'load', variant: selected() });
+  } catch (err) {
+    fail(err.message);
+  }
+});
+
+function onMessage(e) {
+  if (e.target !== worker) return;
   const msg = e.data || {};
   switch (msg.type) {
     case 'status':
@@ -56,39 +108,38 @@ worker.onmessage = (e) => {
       onResult(msg);
       break;
     case 'error':
-      fail(msg.message);
+      fail(msg.message, !!msg.id);
       break;
   }
-};
+}
 
-worker.onerror = (e) => fail(e.message || 'Worker lỗi');
-
-function fail(message) {
+function fail(message, synthesis = false) {
   state.busy = false;
+  els.download.disabled = !state.lastWav;
+  if (synthesis) {
+    els.status.textContent = message;
+    els.status.classList.add('error');
+    syncControls();
+    return;
+  }
+  terminateWorker();
+  syncControls();
   els.loadBadge.textContent = 'lỗi';
+  els.loadBadge.classList.remove('hidden');
   els.loadBadge.classList.add('error');
-  els.loadTitle.textContent = 'Không nạp được model';
-  els.loadNote.textContent = message + ' — thử tải lại trang.';
-  els.status.textContent = message;
-  els.status.classList.add('error');
-  els.synth.disabled = false;
+  els.loadNote.textContent = message;
+  els.loadModel.textContent = 'Thử tải lại';
 }
 
 function onReady(msg) {
-  state.ready = true;
+  state.loading = false;
+  state.active = selected();
   state.voices = msg.voices || [];
+  state.lexiconWords = msg.lexiconWords || 0;
   els.statThreads.textContent = String(msg.threads || 1);
-  els.loadBadge.textContent = 'sẵn sàng';
-  els.loadBadge.classList.add('ok');
-  els.loadTitle.textContent = 'Model đã sẵn sàng';
-  els.loadNote.textContent = `${state.voices.length} giọng preset · ${(msg.lexiconWords || 0).toLocaleString('vi-VN')} mục từ điển phiên âm.`;
-  els.barFill.style.width = '100%';
-  els.barFill.classList.add('done');
-  els.loadBytes.textContent = '';
-  els.loadLabel.textContent = `WASM ${msg.threads > 1 ? msg.threads + ' luồng' : '1 luồng'}`;
   els.appCard.classList.remove('hidden');
-  fillVoices(msg.defaultVoice);
-  els.synth.focus();
+  fillVoices(els.voice.value || msg.defaultVoice);
+  syncControls();
 }
 
 function fillVoices(defaultVoice) {
@@ -122,12 +173,13 @@ els.voice.addEventListener('change', updateVoiceHint);
 
 els.synth.addEventListener('click', () => {
   const text = els.text.value.trim();
-  if (!text || !state.ready || state.busy) return;
+  if (!text || state.active !== selected() || state.busy) return;
   state.busy = true;
+  state.synthVoice = els.voice.value;
+  syncControls();
   state.chunks = [];
   els.chunks.innerHTML = '';
   els.details.open = false;
-  els.synth.disabled = true;
   els.download.disabled = true;
   els.status.classList.remove('error');
   els.status.textContent = 'Đang tổng hợp…';
@@ -153,7 +205,7 @@ els.download.addEventListener('click', () => {
   const blob = new Blob([state.lastWav], { type: 'audio/wav' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `vieneu-${(state.lastMeta && state.lastMeta.voice) || 'tts'}.wav`;
+  a.download = `vieneu-${state.lastMeta.model}-${state.lastMeta.voice}.wav`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -169,7 +221,7 @@ function renderStreamingChunk(msg) {
 
 function onResult(msg) {
   state.busy = false;
-  els.synth.disabled = false;
+  syncControls();
   const seconds = msg.samples.length / msg.sampleRate;
   const rtf = seconds > 0 ? (msg.elapsedMs / 1000) / seconds : 0;
   els.status.textContent =
@@ -177,13 +229,13 @@ function onResult(msg) {
   els.player.classList.remove('hidden');
   const wav = window.NanoWav.fromFloat32(msg.samples, msg.sampleRate);
   state.lastWav = wav;
-  state.lastMeta = { voice: els.voice.value, seed: msg.seed, seconds };
+  state.lastMeta = { voice: state.synthVoice, model: state.active, seed: msg.seed, seconds };
   els.download.disabled = false;
   if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
   state.audioUrl = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
   els.audio.src = state.audioUrl;
   els.playerMeta.textContent =
-    `${els.voice.value} · ${seconds.toFixed(2)} s · ${msg.sampleRate / 1000} kHz · seed ${msg.seed}`;
+    `${modelNames[state.active]} · ${state.synthVoice} · ${seconds.toFixed(2)} s · ${msg.sampleRate / 1000} kHz · seed ${msg.seed}`;
   els.audio.play().catch(() => { /* autoplay bị chặn thì người dùng tự bấm */ });
   els.stop.disabled = false;
   renderChunks(msg);
@@ -239,4 +291,4 @@ window.NanoWav = {
 };
 
 // ── Khởi động ──────────────────────────────────────────────────────────────
-worker.postMessage({ type: 'load' });
+syncControls();

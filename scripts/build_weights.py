@@ -3,7 +3,7 @@
 
     python scripts/build_weights.py build/weights
 
-Ra 5 file + manifest.json (kèm SHA-256):
+Ra 5 file, thư mục packed/ (Lite và High Quality) + manifest.json kèm SHA-256:
 
   text_encoder.int8.onnx       MatMul/Gemm → int8 (Conv giữ FP32: ORT Web WASM
                                không có kernel ConvInteger)
@@ -25,6 +25,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from pack_weights import pack_weights
 from huggingface_hub import hf_hub_download
 from onnxconverter_common import float16
 from onnxruntime.quantization import QuantType, quantize_dynamic
@@ -65,6 +66,8 @@ def main(out_dir: Path) -> None:
 
     model = onnx.load(str(src["codec_decoder.onnx"]))
     half = float16.convert_float_to_float16(model, keep_io_types=True)
+    # ONNX ghi nối tiếp nếu file dữ liệu ngoài đã tồn tại từ lần build trước.
+    (out_dir / "codec_fp16io.data").unlink(missing_ok=True)
     onnx.save(
         half, str(out_dir / "codec_fp16io.onnx"),
         save_as_external_data=True,
@@ -90,6 +93,7 @@ def main(out_dir: Path) -> None:
             f: {"bytes": (out_dir / f).stat().st_size, "sha256": sha256(out_dir / f)} for f in files
         },
     }
+    pack_weights(out_dir, manifest)
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     total = sum(v["bytes"] for v in manifest["files"].values())
     print(f"OK — {total / 1e6:.1f} MB trong {out_dir}")

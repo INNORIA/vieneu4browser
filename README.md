@@ -7,6 +7,19 @@ server**, văn bản không bao giờ rời khỏi máy người dùng.
 
 Demo trực tuyến: <https://innoria.github.io/vieneu4browser/>
 
+Chọn model rồi bấm **Tải**. Chỉ bản được chọn mới được tải. Khi đổi bản, văn bản,
+giọng đọc và các thiết lập vẫn được giữ nguyên.
+
+| Model | Dung lượng tải lần đầu (chỉ weights) | Codec |
+|---|---:|---|
+| **Lite** (mặc định) | 55,68 MB | LUT8 cho 22 tensor lớn, khôi phục về FP16 trước khi chạy |
+| **High Quality** | 76,19 MB | Giải nén không mất dữ liệu, đúng trọng số bản demo 97,63 MB |
+
+Cả hai bản dùng chung 4 file (~33,48 MB) có thể được trình duyệt lưu trong cache.
+Chỉ file dữ liệu codec khác nhau. Lite giảm lượng dữ liệu tải, không giảm tương ứng
+bộ nhớ khi suy luận. Trên 12 mẫu đầu vào codec, SNR trung bình của Lite so với
+High Quality là 43,62 dB; đây không phải kết quả đánh giá nghe mù.
+
 ![Giao diện demo](docs/screenshot.png)
 
 ## Kiến trúc
@@ -29,8 +42,9 @@ văn bản
 | `weights/vector_estimator.int8.onnx` | 40.2 MB | MatMul/Gemm → int8 |
 | `weights/codec_fp16io.onnx` + `.data` | 49.7 MB | FP16 trọng số, FP32 I/O |
 
-Tổng ~97.5 MB, tải một lần từ bucket Cloudflare R2 công khai (URL nằm trong
-`weights/manifest.json`, có SHA-256 để kiểm tra tính toàn vẹn).
+Tổng 97,63 MB sau giải nén. Worker tải các gói gzip từ `weights/packed/` hoặc
+Cloudflare R2, khôi phục dữ liệu codec rồi kiểm tra SHA-256 theo từng bản trong
+`weights/manifest.json` trước khi khởi tạo ONNX Runtime (HTTPS hoặc localhost).
 
 ### Vì sao lượng tử hoá thế này
 
@@ -42,8 +56,7 @@ xác của từng graph so với FP32 gốc:
 
 - text_encoder: SNR 35.9 dB · vector_estimator: 33.3 dB · codec: 65.6 dB
 
-Chất lượng đầu–cuối được kiểm tra bằng whisper-cli: bản int8 và bản Python FP32
-cho kết quả phiên dịch giống hệt nhau. Lưu ý flow model là hệ hỗn loạn: cùng
+Trên một câu thử, whisper-cli nhận dạng cùng nội dung từ bản int8 và bản Python FP32. Lưu ý flow model là hệ hỗn loạn: cùng
 seed, int8 và fp32 tạo waveform khác nhau (SNR ~2.2 dB) nhưng cùng nội dung —
 đừng đánh giá bằng sai số mẫu–mẫu.
 
@@ -53,9 +66,9 @@ seed, int8 và fp32 tạo waveform khác nhau (SNR ~2.2 dB) nhưng cùng nội d
 python scripts/build_weights.py build/weights
 ```
 
-Script tải FP32 gốc từ HF `pnnbao-ump/VieNeu-TTS-v3-Nano`, lượng tử hoá, và ghi
-`manifest.json` kèm SHA-256. Đã kiểm chứng: chạy lại cho ra **đúng** hash của
-5 file đang host.
+Script tải FP32 gốc từ HF `pnnbao-ump/VieNeu-TTS-v3-Nano`, lượng tử hoá, tạo
+`packed/` và ghi `manifest.json` kèm SHA-256. Nếu đã có 5 file chưa nén và manifest,
+có thể chỉ chạy `python scripts/pack_weights.py weights` (cần NumPy và ONNX).
 
 ### G2P
 
@@ -84,14 +97,15 @@ quả giống hệt. Nếu thư mục `weights/` nội bộ không có file, loa
 ### Tự host weights
 
 Bucket R2 của demo chỉ cho phép origin `https://innoria.github.io` và
-`http://localhost:18764` (CORS). Nếu bạn fork và deploy ở domain khác, có hai
-cách:
+`http://localhost:18764`, `http://127.0.0.1:18764` (CORS). Nếu fork và deploy ở
+domain khác, chạy `python3 scripts/build_weights.py weights` rồi chọn một trong hai cách:
 
-1. Chạy `python3 scripts/build_weights.py weights` để sinh weights, đặt vào
-   `weights/` cùng gốc — loader luôn ưu tiên bản cùng gốc, không cần CORS.
-   (Khi đó nhớ đừng commit 97 MB vào git, hoặc dùng Git LFS.)
-2. Sửa `base_url` trong `weights/manifest.json` sang host của bạn **và** thêm
-   origin mới vào CORS của bucket (`wrangler r2 bucket cors set`).
+1. Phục vụ `weights/manifest.json` và `weights/packed/` cùng gốc với demo.
+2. Đưa `packed/` lên bucket riêng, sửa `base_url` trong `weights/manifest.json` và
+   thêm origin mới vào CORS của bucket (`wrangler r2 bucket cors set`).
+
+Phục vụ file `.gz` dạng `application/octet-stream`, **không** đặt `Content-Encoding: gzip`
+vì worker tự giải nén. Không cần đưa 5 file ONNX/dữ liệu chưa nén lên web.
 
 ## Tham số suy luận (mặc định khớp bản Python)
 

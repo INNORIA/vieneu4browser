@@ -7,7 +7,7 @@
  */
 'use strict';
 
-importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js');
+importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js?v=2');
 
 const ORT = self.ort;
 ORT.env.wasm.wasmPaths = new URL('assets/', self.location).href;
@@ -25,12 +25,13 @@ const post = (msg, transfer) => self.postMessage(msg, transfer || []);
 
 /** Giải nén gzip trong trình duyệt (DecompressionStream, có everywhere từ 2023). */
 async function gunzip(bytes) {
-  if (!self.DecompressionStream) return bytes;
+  if (!self.DecompressionStream) throw new Error('Hãy cập nhật trình duyệt để hỗ trợ giải nén gzip.');
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-async function init() {
+async function init(variant) {
+  if (!['lite', 'hq'].includes(variant)) throw new Error('Phiên bản model không hợp lệ');
   post({ type: 'status', message: 'Đang nạp bảng phiên âm…' });
   const [config, constants, voices] = await Promise.all(
     ['engine/config.json', 'engine/constants.json', 'engine/voices_v3_nano.json']
@@ -44,9 +45,12 @@ async function init() {
   pipeline = new NanoPipeline(ORT, {
     config, constants, voices,
     weightsDir: 'weights/',
-    manifest: await fetch('weights/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    manifest: await fetch('weights/manifest.json?v=2').then((r) => {
+      if (!r.ok) throw new Error('Không tải được thông tin model');
+      return r.json();
+    }),
   });
-  await pipeline.load((label, loaded, total) => post({ type: 'progress', label, loaded, total }));
+  await pipeline.load((label, loaded, total) => post({ type: 'progress', label, loaded, total }), variant);
   post({
     type: 'ready',
     threads: ORT.env.wasm.numThreads,
@@ -62,7 +66,7 @@ self.onmessage = async (e) => {
   const msg = e.data || {};
   try {
     if (msg.type === 'load') {
-      await init();
+      await init(msg.variant);
     } else if (msg.type === 'synth') {
       if (!pipeline || !pipeline.ready) throw new Error('Model chưa nạp xong');
       const t0 = performance.now();

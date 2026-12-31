@@ -129,6 +129,46 @@
     return buf;
   }
 
+  // Đảo ngược cách đóng gói của scripts/pack_weights.py trước khi nạp ORT.
+  function decodeWeights(bytes, encoding, size) {
+    if (encoding === 'raw') return bytes;
+    const out = new Uint8Array(size);
+    if (encoding === 'shuffle16') {
+      if (bytes.length !== size || size % 2) throw new Error('Sai kích thước codec FP16');
+      for (let i = 0; i < size / 2; i++) {
+        out[2 * i] = bytes[i];
+        out[2 * i + 1] = bytes[i + size / 2];
+      }
+      return out;
+    }
+    if (encoding !== 'lut8') throw new Error(`Không hỗ trợ định dạng ${encoding}`);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    let i = 0, j = 0;
+    while (i < bytes.length) {
+      const count = view.getInt32(i, true);
+      i += 4;
+      if (count < 0) { // Khối nguyên bản (bias, tensor nhỏ).
+        if (i - count > bytes.length || j - count > size) throw new Error('Sai độ dài khối FP16');
+        out.set(bytes.subarray(i, i - count), j);
+        i -= count;
+        j -= count;
+      } else { // Bảng 256 giá trị FP16, rồi một chỉ số cho mỗi trọng số.
+        if (!count || i + 512 + count > bytes.length || j + 2 * count > size) {
+          throw new Error('Sai độ dài khối LUT8');
+        }
+        const table = i;
+        i += 512;
+        for (let k = 0; k < count; k++) {
+          const offset = table + 2 * bytes[i++];
+          out[j++] = bytes[offset];
+          out[j++] = bytes[offset + 1];
+        }
+      }
+    }
+    if (j !== size) throw new Error('Thiếu dữ liệu codec LUT8');
+    return out;
+  }
+
   // ── Pipeline ──────────────────────────────────────────────────────────────
   class NanoPipeline {
     /**
@@ -160,7 +200,7 @@
 
     // ── nạp model ───────────────────────────────────────────────────────────
     /** Tải một file weights: ưu tiên bản cùng gốc (dev), rồi tới manifest.base_url. */
-    async fetchWithProgress(file, onProgress, sha256) {
+    async fetchWithProgress(file, onProgress, compressed) {
       const local = this.weightsDir + file;
       let res = await fetch(local);
       let url = local;
@@ -172,27 +212,21 @@
         if (!res.ok) throw new Error(`Không tải được ${url} (HTTP ${res.status})`);
       }
       const total = Number(res.headers.get('content-length')) || 0;
-      if (!res.body || !res.body.getReader) {
-        const buf = new Uint8Array(await res.arrayBuffer());
-        if (onProgress) onProgress(buf.length, buf.length);
-        await this.verify(buf, sha256, file);
-        return buf;
+      if (!compressed && !res.body?.pipeThrough) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        onProgress(bytes.length, bytes.length);
+        return bytes;
       }
-      const reader = res.body.getReader();
-      const parts = [];
       let got = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        parts.push(value);
-        got += value.length;
-        if (onProgress) onProgress(got, total);
-      }
-      const out = new Uint8Array(got);
-      let off = 0;
-      for (const p of parts) { out.set(p, off); off += p.length; }
-      await this.verify(out, sha256, file);
-      return out;
+      let stream = res.body.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          got += chunk.length;
+          onProgress(got, total);
+          controller.enqueue(chunk);
+        },
+      }));
+      if (compressed) stream = stream.pipeThrough(new DecompressionStream('gzip'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
     }
 
     /** Đối chiếu SHA-256 (nếu manifest có) để bắt tải thiếu/hỏng. */
@@ -207,7 +241,7 @@
      * Tải và khởi tạo 4 graph ONNX + context vô điều kiện.
      * @param onProgress (label, loaded, total) — tổng theo toàn bộ bộ weights
      */
-    async load(onProgress = () => {}) {
+    async load(onProgress = () => {}, variant = 'raw') {
       const mf = this.manifest || {};
       const meta = (f) => (mf.files && mf.files[f]) || {};
       const entries = [
@@ -217,7 +251,14 @@
         { key: 'codec', label: 'codec_decoder', file: 'codec_fp16io.onnx', bytes: 96e3 },
         { key: 'codecData', label: 'codec_decoder (trọng số)', file: 'codec_fp16io.data', bytes: 49.6e6 },
       ];
-      const totalBytes = entries.reduce((n, e) => n + (meta(e.file).bytes || e.bytes), 0);
+      for (const e of entries) {
+        const info = meta(e.file);
+        const lite = variant === 'lite' && e.key === 'codecData';
+        e.pack = variant === 'raw' ? null : lite ? info.lite : info.packed;
+        if (variant !== 'raw' && !e.pack) throw new Error(`Thiếu gói ${variant} cho ${e.file}`);
+        e.bytes = e.pack?.bytes || info.bytes || e.bytes;
+      }
+      const totalBytes = entries.reduce((n, e) => n + e.bytes, 0);
       const received = new Map(entries.map((e) => [e.file, 0]));
       const loadedBytes = () => entries.reduce((n, e) => n + (received.get(e.file) || 0), 0);
 
@@ -225,15 +266,18 @@
       // trước khi hết băng thông nên chạy lần lượt chậm hơn nhiều.
       const buffers = {};
       await Promise.all(entries.map(async (e) => {
-        buffers[e.key] = await this.fetchWithProgress(e.file, (got) => {
+        const data = await this.fetchWithProgress(e.pack?.path || e.file, (got) => {
           received.set(e.file, got);
           onProgress(`Đang tải ${e.label}`, loadedBytes(), totalBytes);
-        }, meta(e.file).sha256);
-        const want = meta(e.file).bytes;
-        if (want && buffers[e.key].byteLength !== want) {
-          throw new Error(`${e.file}: nhận ${buffers[e.key].byteLength} byte, manifest ghi ${want} byte`);
+        }, !!e.pack);
+        const info = meta(e.file);
+        const unpacked = e.pack ? decodeWeights(data, e.pack.encoding, info.bytes) : data;
+        if (info.bytes && unpacked.length !== info.bytes) {
+          throw new Error(`${e.file}: nhận ${unpacked.length} byte, manifest ghi ${info.bytes} byte`);
         }
-        received.set(e.file, buffers[e.key].byteLength);
+        await this.verify(unpacked, e.pack?.sha256 || info.sha256, e.file);
+        buffers[e.key] = unpacked;
+        received.set(e.file, e.bytes);
         onProgress('Đã tải ' + e.label, loadedBytes(), totalBytes);
       }));
 
