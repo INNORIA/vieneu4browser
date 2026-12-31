@@ -1,6 +1,6 @@
 {
   "note": "Weights cho VieNeu-TTS v3 Nano (browser recipe). Sinh lại bằng scripts/build_weights.py.",
-  "recipe": "vieneu-v3nano-q8xint8-fp16codec",
+  "recipe": "vieneu-v3nano-q8xint8pc-fp16codec-fp16ultra",
   "base_url": "https://pub-03e53770ce604b5884cfc1e74418ac8b.r2.dev/",
   "sample_rate": 24000,
   "upstream": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano",
@@ -14,6 +14,24 @@
         "encoding": "raw"
       }
     },
+    "text_encoder.fp16.onnx": {
+      "bytes": 144121,
+      "sha256": "a84575a4285f1bce0f143896ad8059654e823a6c269f1cd6fc0fd5b6398849cf",
+      "packed": {
+        "path": "packed/text_encoder.fp16.onnx.b62c1fd3da90374a.gz",
+        "bytes": 43870,
+        "encoding": "raw"
+      }
+    },
+    "text_encoder.fp16.data": {
+      "bytes": 13191680,
+      "sha256": "f55e017f37b3a48a1edfddf2bf073bf4abee3c4e8789209edb2ebf718a2fa71a",
+      "packed": {
+        "path": "packed/text_encoder.fp16.data.954f9f81214a1a82.gz",
+        "bytes": 11365468,
+        "encoding": "shuffle16"
+      }
+    },
     "duration_predictor.onnx": {
       "bytes": 727809,
       "sha256": "20fd7fa60006d0a48ee82e0451b3f920d2052588c083c756cce669f3947c0a68",
@@ -24,12 +42,30 @@
       }
     },
     "vector_estimator.int8.onnx": {
-      "bytes": 40243788,
-      "sha256": "da371bec442e5dedbff7f27f028130da8fc3dd65fdbde8dc1f190494cd0b7cd4",
+      "bytes": 40569343,
+      "sha256": "3259234ee8d89a7dd48ad727ba65b8168f0bfb709737259a8f217104bc64f45e",
       "packed": {
-        "path": "packed/vector_estimator.int8.onnx.94a350c4f5722d72.gz",
-        "bytes": 27365535,
+        "path": "packed/vector_estimator.int8.onnx.82826aa196f04db4.gz",
+        "bytes": 34951373,
         "encoding": "raw"
+      }
+    },
+    "vector_estimator.fp16.onnx": {
+      "bytes": 373655,
+      "sha256": "447b0d8d632978416dd67530fdece09b79f87675b95611a2b16cb85d2f7e270a",
+      "packed": {
+        "path": "packed/vector_estimator.fp16.onnx.be6e5a4485cef64b.gz",
+        "bytes": 39283,
+        "encoding": "raw"
+      }
+    },
+    "vector_estimator.fp16.data": {
+      "bytes": 77445120,
+      "sha256": "db027ba0c10ecb05f5503e27ae5fe0e9372bbdcc4eb160e6f27d3d05a14a8337",
+      "packed": {
+        "path": "packed/vector_estimator.fp16.data.d50261634e70dd60.gz",
+        "bytes": 67111820,
+        "encoding": "shuffle16"
       }
     },
     "codec_fp16io.onnx": {
@@ -56,5 +92,10 @@
         "sha256": "2de1cebeb09be1dc926bc1afd68d92c7c06ed67b01d5c9e149eb9b3f87cfba7d"
       }
     }
+  },
+  "totals_mb": {
+    "lite": 63.26,
+    "hq": 83.77,
+    "ultra": 121.96
   }
 }

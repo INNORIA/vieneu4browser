@@ -78,10 +78,25 @@ def pack_weights(root, manifest):
             entry['packed'] = save(name, raw[::2] + raw[1::2], 'shuffle16')
             codes, digest = pack_lite(root / 'codec_fp16io.onnx', raw)
             entry['lite'] = {**save(name, codes, 'lut8'), 'sha256': digest}
+        elif name.endswith('.data'):
+            # Trọng số FP16 tách file: tách byte cao/thấp để gzip nén tốt hơn.
+            entry['packed'] = save(name, raw[::2] + raw[1::2], 'shuffle16')
         else:
             entry['packed'] = save(name, raw, 'raw')
-    for mode in ('lite', 'packed'):
-        size = sum(f.get(mode, f['packed'])['bytes'] for f in manifest['files'].values())
+
+    # Số byte tải thực tế của mỗi bản (dùng cho README + thẻ chọn model).
+    # Bản Ultra bỏ hẳn 2 graph int8 nên dung lượng tính riêng.
+    ultra_only = [f for f in manifest['files'] if '.fp16.' in f]
+    common = [f for f in manifest['files'] if '.fp16.' not in f]
+    int8_graphs = ['text_encoder.int8.onnx', 'vector_estimator.int8.onnx']
+    totals = {
+        'lite': sum(manifest['files'][f].get('lite', manifest['files'][f]['packed'])['bytes'] for f in common),
+        'hq': sum(manifest['files'][f]['packed']['bytes'] for f in common),
+        'ultra': sum(manifest['files'][f]['packed']['bytes']
+                     for f in common + ultra_only if f not in int8_graphs),
+    }
+    manifest['totals_mb'] = {k: round(v / 1e6, 2) for k, v in totals.items()}
+    for mode, size in totals.items():
         print(f'{mode}: {size / 1e6:.2f} MB')
 
 

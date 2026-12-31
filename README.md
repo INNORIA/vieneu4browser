@@ -10,15 +10,14 @@ Demo trực tuyến: <https://innoria.github.io/vieneu4browser/>
 Chọn model rồi bấm **Tải**. Chỉ bản được chọn mới được tải. Khi đổi bản, văn bản,
 giọng đọc và các thiết lập vẫn được giữ nguyên.
 
-| Model | Dung lượng tải lần đầu (chỉ weights) | Codec |
+| Model | Dung lượng tải lần đầu (chỉ weights) | Graph chính |
 |---|---:|---|
-| **Lite** (mặc định) | 55,68 MB | LUT8 cho 22 tensor lớn, khôi phục về FP16 trước khi chạy |
-| **High Quality** | 76,19 MB | Giải nén không mất dữ liệu, đúng trọng số bản demo 97,63 MB |
+| **Lite** (mặc định) | 63,26 MB | int8, codec nén LUT8 (có tổn hao) |
+| **High Quality** | 83,77 MB | int8, codec nén không mất dữ liệu |
+| **Ultra** | 121,96 MB | text_encoder + vector_estimator FP16, codec như HQ |
 
-Cả hai bản dùng chung 4 file (~33,48 MB) có thể được trình duyệt lưu trong cache.
-Chỉ file dữ liệu codec khác nhau. Lite giảm lượng dữ liệu tải, không giảm tương ứng
-bộ nhớ khi suy luận. Trên 12 mẫu đầu vào codec, SNR trung bình của Lite so với
-High Quality là 43,62 dB; đây không phải kết quả đánh giá nghe mù.
+Lite và High Quality chỉ khác gói dữ liệu codec; Ultra thay hai graph int8 bằng
+bản FP16 (tải ~38 MB thêm, chậm ~1,65×).
 
 ![Giao diện demo](docs/screenshot.png)
 
@@ -50,16 +49,22 @@ văn bản
   → ghép đoạn, trim + fade, xuất WAV 16-bit
 ```
 
+Bản **Ultra** chạy `text_encoder` và `vector_estimator` ở FP16
+(`*.fp16.onnx` + `*.fp16.data`, I/O vẫn FP32) thay vì int8 — gần như bản gốc.
+
 | File | Dung lượng | Recipe |
-|---|---|---|
-| `weights/text_encoder.int8.onnx` | 6.9 MB | MatMul/Gemm → int8 |
+|---|---:|---|
+| `weights/text_encoder.int8.onnx` | 6.9 MB | MatMul/Gemm → int8 per-tensor |
+| `weights/text_encoder.fp16.onnx` + `.data` | 13.3 MB | bản Ultra: graph FP16 |
 | `weights/duration_predictor.onnx` | 0.7 MB | FP32 nguyên bản |
-| `weights/vector_estimator.int8.onnx` | 40.2 MB | MatMul/Gemm → int8 |
+| `weights/vector_estimator.int8.onnx` | 40.6 MB | MatMul/Gemm → int8 per-channel |
+| `weights/vector_estimator.fp16.onnx` + `.data` | 77.8 MB | bản Ultra: graph FP16 |
 | `weights/codec_fp16io.onnx` + `.data` | 49.7 MB | FP16 trọng số, FP32 I/O |
 
-Tổng 97,63 MB sau giải nén. Worker tải các gói gzip từ `weights/packed/` hoặc
-Cloudflare R2, khôi phục dữ liệu codec rồi kiểm tra SHA-256 theo từng bản trong
-`weights/manifest.json` trước khi khởi tạo ONNX Runtime (HTTPS hoặc localhost).
+Tổng 130,1 MB sau giải nén (kể cả 2 graph FP16 của Ultra). Worker tải các gói
+gzip từ `weights/packed/` hoặc Cloudflare R2, khôi phục dữ liệu rồi kiểm tra
+SHA-256 theo từng bản trong `weights/manifest.json` trước khi khởi tạo ONNX
+Runtime (HTTPS hoặc localhost).
 
 ### Vì sao lượng tử hoá thế này
 
@@ -71,9 +76,28 @@ xác của từng graph so với FP32 gốc:
 
 - text_encoder: SNR 35.9 dB · vector_estimator: 33.3 dB · codec: 65.6 dB
 
-Trên một câu thử, whisper-cli nhận dạng cùng nội dung từ bản int8 và bản Python FP32. Lưu ý flow model là hệ hỗn loạn: cùng
-seed, int8 và fp32 tạo waveform khác nhau (SNR ~2.2 dB) nhưng cùng nội dung —
-đừng đánh giá bằng sai số mẫu–mẫu.
+### Đo chất lượng từng bản
+
+Đo bằng Python so với tham chiếu FP32: cùng seed nhiễu, thời lượng cố định theo
+FP32, 16 bước Euler + CFG 3.0, codec giữ nguyên; 6 câu tiếng Việt với giọng
+Thiện Nhân. `logmel L1` là sai số log-mel trung bình, `SI-SDR` là sai lệch
+waveform (flow model là hệ hỗn loạn nên cùng nội dung vẫn tạo waveform khác —
+đừng đánh giá bằng sai số mẫu–mẫu; whisper-cli nhận dạng cùng nội dung giữa các
+bản và bản Python FP32).
+
+| Recipe | TE SNR | VE SNR | logmel L1 | SI-SDR | ms/đoạn* |
+|---|---:|---:|---:|---:|---:|
+| int8 per-tensor (bản cũ) | 37.6 dB | 22.8 dB | 0.89 dB | −5.6 dB | 310 |
+| **Lite / High Quality** (TE per-tensor + VE per-channel) | 37.6 dB | 32.3 dB | 0.39 dB | 8.0 dB | 308 |
+| **Ultra** (cả hai graph FP16) | 57.3 dB | 58.9 dB | 0.03 dB | 31.4 dB | 544 |
+
+\* Đo trên Python CPU 4 luồng; trong trình duyệt WASM (4 luồng) Ultra chậm hơn
+High Quality ~1,65× theo RTF. Kết quả không phải đánh giá nghe mù. Lượng tử hoá
+per-channel chỉ đổi trọng số vector_estimator nhưng quyết định chất lượng cuối —
+độ chính xác của text_encoder gần như không ảnh hưởng tới log-mel.
+
+Trên trình duyệt (ORT Web, 4 luồng WASM, câu 6,3 s): High Quality RTF 0.20,
+Ultra RTF 0.33; cùng nội dung giọng đọc, đã phát trực tiếp.
 
 ### Tái tạo weights
 
@@ -81,9 +105,12 @@ seed, int8 và fp32 tạo waveform khác nhau (SNR ~2.2 dB) nhưng cùng nội d
 python scripts/build_weights.py build/weights
 ```
 
-Script tải FP32 gốc từ HF `pnnbao-ump/VieNeu-TTS-v3-Nano`, lượng tử hoá, tạo
-`packed/` và ghi `manifest.json` kèm SHA-256. Nếu đã có 5 file chưa nén và manifest,
-có thể chỉ chạy `python scripts/pack_weights.py weights` (cần NumPy và ONNX).
+Script tải FP32 gốc từ HF `pnnbao-ump/VieNeu-TTS-v3-Nano`, lượng tử hoá
+(MatMul/Gemm → int8, per-channel riêng cho `vector_estimator`), chuyển
+`text_encoder`/`vector_estimator`/codec sang FP16, tạo `packed/` (raw,
+shuffle16, lut8) và ghi `manifest.json` kèm SHA-256 + `totals_mb`. Nếu đã có 9
+file chưa nén và manifest, có thể chỉ chạy
+`python scripts/pack_weights.py weights` (cần NumPy và ONNX).
 
 ### G2P
 

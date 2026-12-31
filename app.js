@@ -36,7 +36,7 @@ const fmtTime = (ms) => (ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixe
 
 // ── Worker ─────────────────────────────────────────────────────────────────
 let worker = null;
-const modelNames = { lite: 'Lite', hq: 'High Quality' };
+const modelNames = { lite: 'Lite', hq: 'High Quality', ultra: 'Ultra' };
 const selected = () => els.models.querySelector(':checked').value;
 const threadsWanted = () => Number(els.threads.value) || 1;
 const defaultNote = els.loadNote.textContent;
@@ -91,7 +91,7 @@ els.loadModel.addEventListener('click', () => {
   els.loadBytes.textContent = '';
   els.loadLabel.textContent = 'Khởi động worker…';
   try {
-    worker = new Worker('worker.js?v=4');
+    worker = new Worker('worker.js?v=5');
     worker.onmessage = onMessage;
     worker.onerror = (e) => {
       if (e.target === worker) fail(e.message || 'Worker lỗi');

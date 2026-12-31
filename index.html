@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VieNeu-TTS v3 Nano — chạy trong trình duyệt</title>
 <meta name="description" content="VieNeu-TTS v3 Nano (48M tham số, 24 kHz) chạy hoàn toàn trong trình duyệt bằng ONNX Runtime Web — không server, không gửi văn bản đi đâu.">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="site">
@@ -27,20 +27,25 @@
     <div class="load-head">
       <div>
         <h2 id="loadTitle">Chọn model</h2>
-        <p id="loadNote" class="muted" role="status">Cả hai bản đều có 12 giọng đọc và xuất âm thanh 24 kHz.</p>
+        <p id="loadNote" class="muted" role="status">Cả ba bản đều có 12 giọng đọc và xuất âm thanh 24 kHz; chỉ khác độ chính xác của graph.</p>
       </div>
       <span class="badge hidden" id="loadBadge"></span>
     </div>
     <fieldset class="models" id="models" aria-labelledby="loadTitle">
       <label class="model">
         <input type="radio" name="model" value="lite" checked>
-        <span><strong>Lite</strong><span class="size">55,68 MB</span>
+        <span><strong>Lite</strong><span class="size">63,26 MB</span>
           <small>Ưu tiên tải nhanh, tiết kiệm dữ liệu.</small></span>
       </label>
       <label class="model">
         <input type="radio" name="model" value="hq">
-        <span><strong>High Quality</strong><span class="size">76,19 MB</span>
-          <small>Giữ nguyên chất lượng bản demo cũ.</small></span>
+        <span><strong>High Quality</strong><span class="size">83,77 MB</span>
+          <small>Vector estimator int8 per-channel: sát bản gốc hơn Lite.</small></span>
+      </label>
+      <label class="model">
+        <input type="radio" name="model" value="ultra">
+        <span><strong>Ultra</strong><span class="size">121,96 MB</span>
+          <small>Hai graph chính chạy FP16, gần như bản gốc FP32; chậm hơn ~2×.</small></span>
       </label>
     </fieldset>
     <div class="threads-row">
@@ -132,6 +137,6 @@
   </section>
 </main>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

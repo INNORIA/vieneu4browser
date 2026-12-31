@@ -244,13 +244,23 @@
     async load(onProgress = () => {}, variant = 'raw') {
       const mf = this.manifest || {};
       const meta = (f) => (mf.files && mf.files[f]) || {};
+      // Bản Ultra đổi graph text_encoder/vector_estimator sang FP16 (I/O vẫn
+      // FP32), trọng số tách file .data như codec; int8 dùng cho hai bản kia.
+      const ultra = variant === 'ultra';
       const entries = [
-        { key: 'text', label: 'text_encoder', file: 'text_encoder.int8.onnx', bytes: 6.9e6 },
+        { key: 'text', label: 'text_encoder', file: ultra ? 'text_encoder.fp16.onnx' : 'text_encoder.int8.onnx', bytes: 6.9e6 },
         { key: 'dur', label: 'duration_predictor', file: 'duration_predictor.onnx', bytes: 0.73e6 },
-        { key: 've', label: 'vector_estimator', file: 'vector_estimator.int8.onnx', bytes: 40.2e6 },
+        { key: 've', label: 'vector_estimator', file: ultra ? 'vector_estimator.fp16.onnx' : 'vector_estimator.int8.onnx', bytes: 40.2e6 },
         { key: 'codec', label: 'codec_decoder', file: 'codec_fp16io.onnx', bytes: 96e3 },
         { key: 'codecData', label: 'codec_decoder (trọng số)', file: 'codec_fp16io.data', bytes: 49.6e6 },
       ];
+      // Trọng số FP16 ngoài của graph (chỉ bản Ultra).
+      const extra = ultra ? [
+        { key: 'textData', label: 'text_encoder (trọng số)', file: 'text_encoder.fp16.data' },
+        { key: 'veData', label: 'vector_estimator (trọng số)', file: 'vector_estimator.fp16.data' },
+      ] : [];
+      for (const e of extra) { e.bytes = meta(e.file).packed?.bytes || 1e6; }
+      entries.push(...extra);
       for (const e of entries) {
         const info = meta(e.file);
         const lite = variant === 'lite' && e.key === 'codecData';
@@ -282,18 +292,22 @@
       }));
 
       const opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+      // Trọng số tách file ngoài (codec + graph FP16 của bản Ultra): ORT Web 1.22
+      // nhận qua sessionOptions.externalData, path phải khớp `location` trong model.
+      const DATA_KEYS = new Set(['codecData', 'textData', 'veData']);
+      const withData = (path, data) => ({ ...opts, externalData: [{ path, data }] });
       for (const e of entries) {
-        if (e.key === 'codec' || e.key === 'codecData') continue;
+        if (e.key === 'codec' || DATA_KEYS.has(e.key)) continue;
         onProgress(`Đang khởi tạo ${e.label}`, loadedBytes(), totalBytes);
-        this.sessions[e.key] = await this.ort.InferenceSession.create(buffers[e.key], opts);
+        const data = e.key === 'text' ? buffers.textData : e.key === 've' ? buffers.veData : null;
+        this.sessions[e.key] = await this.ort.InferenceSession.create(
+          buffers[e.key], data ? withData(e.file.replace(/\.onnx$/, '.data'), data) : opts,
+        );
       }
-      // Codec tách file trọng số ngoài (codec_fp16io.data): ORT Web 1.22 nhận
-      // qua sessionOptions.externalData, đường dẫn phải khớp location trong model.
       onProgress('Đang khởi tạo codec_decoder', loadedBytes(), totalBytes);
-      this.sessions.dec = await this.ort.InferenceSession.create(buffers.codec, {
-        ...opts,
-        externalData: [{ path: 'codec_fp16io.data', data: buffers.codecData }],
-      });
+      this.sessions.dec = await this.ort.InferenceSession.create(
+        buffers.codec, withData('codec_fp16io.data', buffers.codecData),
+      );
 
       // ctx vô điều kiện (không giọng, không chữ) — tính 1 lần như bản Python
       onProgress('Đang tính context vô điều kiện', totalBytes, totalBytes);

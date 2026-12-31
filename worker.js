@@ -7,7 +7,7 @@
  */
 'use strict';
 
-importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js?v=4');
+importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js?v=5');
 
 const ORT = self.ort;
 ORT.env.wasm.wasmPaths = new URL('assets/', self.location).href;
@@ -37,7 +37,7 @@ async function gunzip(bytes) {
 }
 
 async function init(variant, threads) {
-  if (!['lite', 'hq'].includes(variant)) throw new Error('Phiên bản model không hợp lệ');
+  if (!['lite', 'hq', 'ultra'].includes(variant)) throw new Error('Phiên bản model không hợp lệ');
   applyThreads(threads);
   post({ type: 'status', message: 'Đang nạp bảng phiên âm…' });
   const [config, constants, voices] = await Promise.all(
