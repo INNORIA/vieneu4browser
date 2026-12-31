@@ -47,7 +47,7 @@ if (!canThread) {
   els.threads.value = '1';
   els.threads.disabled = true;
   els.threadsHint.textContent =
-    'Trang hiện tại không có COOP/COEP nên WASM chỉ chạy 1 luồng. Chạy `python3 serve.py` (hoặc tự phục vụ kèm hai header đó) để chọn nhiều luồng.';
+    'Trang hiện tại không có COOP/COEP nên WASM chỉ chạy 1 luồng. Chạy python3 serve.py (hoặc tự phục vụ kèm hai header đó) để chọn nhiều luồng.';
 }
 
 function syncControls() {
