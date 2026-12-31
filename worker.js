@@ -7,7 +7,7 @@
  */
 'use strict';
 
-importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js?v=2');
+importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js?v=3');
 
 const ORT = self.ort;
 ORT.env.wasm.wasmPaths = new URL('assets/', self.location).href;
@@ -23,6 +23,12 @@ let voiceData = null;
 
 const post = (msg, transfer) => self.postMessage(msg, transfer || []);
 
+/** Chọn số luồng WASM theo yêu cầu UI (chỉ có tác dụng khi có SharedArrayBuffer). */
+function applyThreads(threads) {
+  const want = Math.max(1, Math.min(16, Number(threads) || 0));
+  ORT.env.wasm.numThreads = canThread && want > 0 ? want : 1;
+}
+
 /** Giải nén gzip trong trình duyệt (DecompressionStream, có everywhere từ 2023). */
 async function gunzip(bytes) {
   if (!self.DecompressionStream) throw new Error('Hãy cập nhật trình duyệt để hỗ trợ giải nén gzip.');
@@ -30,8 +36,9 @@ async function gunzip(bytes) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-async function init(variant) {
+async function init(variant, threads) {
   if (!['lite', 'hq'].includes(variant)) throw new Error('Phiên bản model không hợp lệ');
+  applyThreads(threads);
   post({ type: 'status', message: 'Đang nạp bảng phiên âm…' });
   const [config, constants, voices] = await Promise.all(
     ['engine/config.json', 'engine/constants.json', 'engine/voices_v3_nano.json']
@@ -66,7 +73,7 @@ self.onmessage = async (e) => {
   const msg = e.data || {};
   try {
     if (msg.type === 'load') {
-      await init(msg.variant);
+      await init(msg.variant, msg.threads);
     } else if (msg.type === 'synth') {
       if (!pipeline || !pipeline.ready) throw new Error('Model chưa nạp xong');
       const t0 = performance.now();
@@ -74,10 +81,10 @@ self.onmessage = async (e) => {
       const result = await pipeline.synthesize(msg.text, {
         ...opts,
         onChunk: opts.stream
-          ? (i, n, samples, chunkText) => {
+          ? (i, n, samples, chunkText, gap) => {
             // Sao chép: buffer gốc còn dùng để ghép thành wav cuối.
             const copy = samples.slice();
-            post({ type: 'chunk', id: msg.id, i, n, chunkText }, [copy.buffer]);
+            post({ type: 'chunk', id: msg.id, i, n, chunkText, gap, samples: copy }, [copy.buffer]);
           }
           : undefined,
       });
@@ -91,6 +98,8 @@ self.onmessage = async (e) => {
         chunkTexts: result.chunkTexts,
         chunkGaps: result.chunkGaps,
         chunkMeta: result.chunkMeta,
+        metrics: result.metrics,
+        threads: ORT.env.wasm.numThreads,
         elapsedMs: Math.round(performance.now() - t0),
       }, [result.samples.buffer]);
     } else {

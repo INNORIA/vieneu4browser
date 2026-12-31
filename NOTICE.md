@@ -19,6 +19,18 @@ trọng số mô hình tải lúc chạy từ Cloudflare R2 (URL trong
   phép cộng biên độ nhỏ sau decode, không ảnh hưởng nội dung. Người dùng demo
   cần tuân thủ điều khoản upstream khi dùng giọng này trong sản phẩm.
 
+### Giọng Thiện Nhân (bổ sung của dự án)
+
+`engine/voices_v3_nano.json` chứa 11 preset gốc của upstream và 1 giọng do dự
+án tự nạp: **"Thiện Nhân"** (nam miền Bắc, trầm ấm, kể chuyện —
+<https://www.vieneu.io/giong-doc/thien-nhan>). Cặp dữ liệu `speaker_emb`
+(x-vector 192 chiều) và `style` (50×256 token) được tạo bằng
+`V3NanoVieNeuTTS.encode_reference` (speaker_encoder + codec_encoder +
+reference_encoder ONNX của VieNeu-TTS v3 Nano) trên **đoạn mẫu công khai** của
+giọng này trên trang chủ VieNeu. Đây không phải trọng số mô hình, nhưng giọng
+đọc vẫn mang phong cách của VieNeu — dùng trong sản phẩm thương mại cần tuân
+thủ điều khoản dịch vụ của VieNeu.
+
 ## sea-g2p (frontend phiên âm)
 
 - Nguồn: <https://github.com/pnnbao97/sea-g2p>, commit

@@ -350,10 +350,13 @@
       const L = ids.length;
       const mask = new Uint8Array(L).fill(1);       // mọi id ≠ pad (pad = 0)
       const textIn = { ids: new this.ort.Tensor('int64', ids, [1, L]), style };
+      let mark = performance.now();
       const ctx = (await this.sessions.text.run(textIn)).ctx;
+      const tText = performance.now();
       const ctxMask = new this.ort.Tensor('bool', mask, [1, L]);
 
       const logS = (await this.sessions.dur.run({ ctx, ctx_mask: ctxMask, spk })).log_seconds.data[0];
+      const tDur = performance.now();
       const secs = Math.min(Math.exp(logS) / Math.max(speed, 1e-3), MAX_CHUNK_SECONDS);
       const T = Math.max(MIN_FRAMES, Math.round(secs * this.fps));
 
@@ -387,6 +390,7 @@
         const dt = tg[i + 1] - tg[i];
         for (let j = 0; j < xData.length; ++j) xData[j] += dt * vec[j];
       }
+      const tEuler = performance.now();
 
       const decOut = await this.sessions.dec.run({
         x: new this.ort.Tensor('float32', xData, [1, LATENT_ROWS, T]),
@@ -394,16 +398,25 @@
       const wav = decOut.wav.data;
       const clipped = Float32Array.from(wav, (s) => Math.max(-1, Math.min(1, s)));
       const samples = trimAndFade(clipped, SAMPLE_RATE);
-      return { samples, sampleRate: SAMPLE_RATE, frames: T, elapsedMs: performance.now() - t0 };
+      const tCodec = performance.now();
+      return {
+        samples, sampleRate: SAMPLE_RATE, frames: T,
+        elapsedMs: tCodec - t0,
+        // Thời gian từng chặng, để UI hiển thị chỉ số (ms).
+        timings: { text: tText - mark, dur: tDur - tText, euler: tEuler - tDur, codec: tCodec - tEuler },
+      };
     }
 
     /**
      * Văn bản → một waveform 24 kHz.
-     * opts: {voice, steps, cfg, sway, speed, seed, maxChars=140, onChunk(i, n, wav)}
+     * opts: {voice, steps, cfg, sway, speed, seed, maxChars=140,
+     *        onChunk(i, n, wav, chunkText, gap)}
+     * Trả thêm `metrics` (thời gian từng chặng, frame, mẫu, RTF) cho UI.
      */
     async synthesize(text, opts = {}) {
       const g2p = global.NanoG2P;
       if (!g2p || !g2p.ready) throw new Error('G2P chưa init (thiếu g2p_lexicon.tsv)');
+      const tStart = performance.now();
       const { chunks, gaps } = g2p.chunk(text, { maxChars: opts.maxChars || 140 });
       if (!chunks.length) return { samples: new Float32Array(0), sampleRate: SAMPLE_RATE, chunks: 0 };
       const seed = opts.seed === undefined || opts.seed === null
@@ -411,18 +424,45 @@
         : Number(opts.seed) | 0;
       const wavs = [];
       const meta = [];
+      const timings = { g2p: performance.now() - tStart, text: 0, dur: 0, euler: 0, codec: 0 };
+      let frames = 0;
       for (let i = 0; i < chunks.length; ++i) {
+        const tPh = performance.now();
         const phones = g2p.phonemize(chunks[i]);
+        timings.g2p += performance.now() - tPh;
         if (!phones) { meta.push({ phones: '', elapsedMs: 0, frames: 0 }); continue; }
         const r = await this.synth(phones, { ...opts, seed: (seed + i) >>> 0 });
         wavs.push(r.samples);
-        meta.push({ phones, elapsedMs: r.elapsedMs, frames: r.frames });
-        if (opts.onChunk) opts.onChunk(i, chunks.length, r.samples, chunks[i]);
+        frames += r.frames;
+        timings.text += r.timings.text;
+        timings.dur += r.timings.dur;
+        timings.euler += r.timings.euler;
+        timings.codec += r.timings.codec;
+        meta.push({ phones, elapsedMs: r.elapsedMs, frames: r.frames, timings: r.timings });
+        if (opts.onChunk) opts.onChunk(i, chunks.length, r.samples, chunks[i], gaps[i]);
       }
+      const tJoin = performance.now();
       const samples = joinChunks(wavs, gaps);
+      timings.join = performance.now() - tJoin;
+      const totalMs = performance.now() - tStart;
+      const metrics = {
+        totalMs,
+        g2pMs: timings.g2p,
+        textMs: timings.text,
+        durMs: timings.dur,
+        eulerMs: timings.euler,
+        codecMs: timings.codec,
+        joinMs: timings.join,
+        frames,
+        samples: samples.length,
+        chunks: chunks.length,
+        steps: opts.steps == null ? 16 : Math.max(1, opts.steps | 0),
+        audioSeconds: samples.length / SAMPLE_RATE,
+      };
+      metrics.rtf = metrics.audioSeconds > 0 ? (totalMs / 1000) / metrics.audioSeconds : 0;
       return {
         samples, sampleRate: SAMPLE_RATE, chunks: chunks.length, seed,
-        chunkTexts: chunks, chunkGaps: gaps, chunkMeta: meta,
+        chunkTexts: chunks, chunkGaps: gaps, chunkMeta: meta, metrics,
       };
     }
   }

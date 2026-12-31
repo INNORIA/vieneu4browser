@@ -22,6 +22,21 @@ High Quality là 43,62 dB; đây không phải kết quả đánh giá nghe mù.
 
 ![Giao diện demo](docs/screenshot.png)
 
+## Tính năng
+
+- **12 giọng preset** — 11 giọng gốc của upstream cộng giọng *Thiện Nhân*
+  (nam miền Bắc, trầm ấm, kể chuyện) do dự án nạp bằng quy trình
+  `encode_reference` của VieNeu-TTS trên đoạn mẫu công khai của giọng này
+  (chi tiết trong `NOTICE.md`).
+- **Phát trực tiếp** — mỗi đoạn âm thanh được xếp vào Web Audio ngay khi tổng
+  hợp xong (kèm khoảng nghỉ giữa đoạn như bản ghép cuối), không đợi cả câu;
+  WAV đầy đủ vẫn tạo để nghe lại và tải xuống.
+- **Chọn số luồng WASM** — 1/2/4/8 luồng ở thẻ model, áp dụng khi nạp model;
+  chỉ có hiệu lực trên host có COOP/COEP (GitHub Pages luôn chạy 1 luồng).
+- **Bảng chỉ số tổng hợp** — thời gian từng chặng (G2P, text_encoder,
+  duration_predictor, vector_estimator/Euler, codec_decoder, ghép đoạn), số
+  frame, số mẫu và RTF sau mỗi lần generate.
+
 ## Kiến trúc
 
 ```
@@ -89,10 +104,11 @@ WASM đa luồng cần `SharedArrayBuffer`, tức là page phải có COOP/COEP:
 python3 serve.py            # http://127.0.0.1:18764 — COOP/COEP bật sẵn
 ```
 
-Không có hai header đó (ví dụ một số host tĩnh) runtime tự động rơi về **một
-luồng** — chậm hơn (RTF ~0.7 so với ~0.2 đa luồng trên máy để bàn) nhưng kết
-quả giống hệt. Nếu thư mục `weights/` nội bộ không có file, loader tự tải từ
-`base_url` trong `weights/manifest.json`.
+Trên host có COOP/COEP, chọn số luồng WASM (1/2/4/8) ngay trong thẻ model —
+đổi lựa chọn cần nạp lại model. Không có hai header đó (ví dụ GitHub Pages) hộp
+chọn tự khóa về **một luồng** — chậm hơn (RTF ~0.7 so với ~0.2 đa luồng trên
+máy để bàn) nhưng kết quả giống hệt. Nếu thư mục `weights/` nội bộ không có
+file, loader tự tải từ `base_url` trong `weights/manifest.json`.
 
 ### Tự host weights
 
