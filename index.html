@@ -1,55 +1,104 @@
 <!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Lời Việt — Văn bản thành giọng nói</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <script src="app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VieNeu-TTS v3 Nano — chạy trong trình duyệt</title>
+<meta name="description" content="VieNeu-TTS v3 Nano (48M tham số, 24 kHz) chạy hoàn toàn trong trình duyệt bằng ONNX Runtime Web — không server, không gửi văn bản đi đâu.">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#6b46e7"/><path d="M9 18v5m5.5-11v16M20 8v24m5.5-18v12M31 18v5" stroke="white" stroke-width="3"/></svg>Lời Việt</div>
-    <span id="status" role="status">Đang tải mô hình…</span>
-  </header>
-  <main>
-    <h1>Văn bản thành <span>giọng nói</span></h1>
-    <p class="intro">Tạo giọng đọc tiếng Việt ngay trong trình duyệt của bạn.</p>
-    <section class="editor">
-      <div class="row">
-        <label for="text">Văn bản</label>
-        <button id="example"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c1.8 0 3.2-1.6 4.5-3.5M14 9c1.4-2 2.5-3 4-3h3m-3-3 3 3-3 3"/></svg>Đổi mẫu</button>
-        <button id="clear" aria-label="Xóa văn bản" title="Xóa văn bản"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m4 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"/></svg></button>
+<header class="site">
+  <div class="brand">
+    <span class="dot"></span>
+    <h1>VieNeu-TTS <span>v3 Nano</span></h1>
+  </div>
+  <p class="tagline">Tổng hợp tiếng Việt chạy <strong>hoàn toàn trong trình duyệt</strong> — ONNX Runtime Web, không server, văn bản không rời khỏi máy bạn.</p>
+  <div class="stat-row">
+    <div class="stat"><b>48M</b><span>tham số</span></div>
+    <div class="stat"><b>24 kHz</b><span>đầu ra</span></div>
+    <div class="stat"><b>11</b><span>giọng preset</span></div>
+    <div class="stat"><b id="statThreads">—</b><span>luồng WASM</span></div>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="loadCard">
+    <div class="load-head">
+      <div>
+        <h2 id="loadTitle">Đang chuẩn bị…</h2>
+        <p id="loadNote" class="muted">Bộ weights ~98 MB chỉ tải một lần, sau đó trình duyệt cache lại.</p>
       </div>
-      <textarea id="text" maxlength="500" spellcheck="false" placeholder="Nhập hoặc dán văn bản tiếng Việt tại đây…">Xin chào! Bạn đang nghe giọng nói tiếng Việt được tạo ngay trên trình duyệt. Hãy thử nhập một câu của riêng bạn nhé.</textarea>
-      <div class="row actions">
-        <span id="count"></span>
-        <button id="generate" disabled><svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" stroke-width="2.4"/></svg><span id="action">Đang chuẩn bị…</span></button>
-      </div>
-    </section>
-    <p id="error" role="alert"></p>
-    <section class="player" aria-label="Bản đọc">
-      <div class="row">
-        <strong>Bản đọc <span id="previous" hidden>trước</span></strong>
-        <small id="stats" aria-live="polite">Đang chuẩn bị bản đọc mẫu…</small>
-        <a id="download" download="loi-viet.wav" aria-label="Tải bản đọc WAV"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Tải WAV</a>
-      </div>
-      <div class="row controls">
-        <button id="play" aria-label="Phát" disabled><svg viewBox="0 0 24 24"><path id="symbol" d="M7 4 20 12 7 20Z" fill="currentColor"/></svg></button>
-        <div class="track">
-          <canvas aria-hidden="true"></canvas>
-          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Vị trí phát" disabled>
-          <div class="times"><span id="time">0:00</span><span id="total">0:00</span></div>
-        </div>
-        <select id="speed" aria-label="Tốc độ phát" title="Tốc độ phát"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-      </div>
-      <audio id="audio"></audio>
-    </section>
-    <footer>
-      <div><svg viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 4-4 8-8 9-4-1-8-5-8-9V6zM9 12l2 2 4-4"/></svg>Văn bản chỉ được xử lý trên thiết bị của bạn.</div>
-      <a href="https://huggingface.co/Xenova/mms-tts-vie" target="_blank" rel="noopener noreferrer">MMS-TTS-VIE</a> · Meta · ONNX INT8 · <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a>
-    </footer>
-  </main>
+      <span class="badge" id="loadBadge">đang tải</span>
+    </div>
+    <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+    <div class="load-meta">
+      <span id="loadLabel">Khởi động worker…</span>
+      <span id="loadBytes"></span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="appCard">
+    <label class="field">
+      <span class="label">Văn bản</span>
+      <textarea id="text" rows="7" spellcheck="false">Xin chào, đây là VieNeu-TTS phiên bản ba Nano, chạy trực tiếp trong trình duyệt của bạn. Toàn bộ quá trình tổng hợp diễn ra trên máy, không có âm thanh nào được gửi lên server.</textarea>
+      <span class="hint">Hỗ trợ số, ngày giờ, tiền tệ, đơn vị, email, URL và cue cảm xúc như <code>[cười]</code>, <code>[thở dài]</code>.</span>
+    </label>
+
+    <div class="grid">
+      <label class="field">
+        <span class="label">Giọng đọc</span>
+        <select id="voice"></select>
+        <span class="hint" id="voiceHint"></span>
+      </label>
+      <label class="field">
+        <span class="label">Tốc độ <output id="speedOut">1.0×</output></span>
+        <input type="range" id="speed" min="0.6" max="1.6" step="0.05" value="1">
+      </label>
+      <label class="field">
+        <span class="label">Số bước Euler <output id="stepsOut">16</output></span>
+        <input type="range" id="steps" min="4" max="32" step="4" value="16">
+        <span class="hint">Ít bước = nhanh hơn, có thể rè hơn.</span>
+      </label>
+      <label class="field">
+        <span class="label">CFG <output id="cfgOut">3.0</output></span>
+        <input type="range" id="cfg" min="0" max="5" step="0.5" value="3">
+        <span class="hint">0 = tắt guidance, nhanh gấp đôi.</span>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button id="synth" class="primary">Đọc văn bản</button>
+      <button id="download" disabled>Tải WAV</button>
+      <button id="stop" class="ghost" disabled>Dừng</button>
+      <span id="status" class="status muted"></span>
+    </div>
+
+    <div class="player hidden" id="player">
+      <audio id="audio" controls></audio>
+      <div class="player-meta" id="playerMeta"></div>
+    </div>
+
+    <details class="details" id="details">
+      <summary>Phiên âm &amp; chia đoạn</summary>
+      <div id="chunks" class="chunks"></div>
+    </details>
+  </section>
+
+  <section class="card prose">
+    <h2>Cách hoạt động</h2>
+    <p>Văn bản được chuẩn hoá và phiên âm bằng bản port JavaScript của <code>sea-g2p</code> (frontend tiếng Việt mà VieNeu-TTS dùng), rồi đưa qua bốn graph ONNX:</p>
+    <ol>
+      <li><b>text_encoder</b> — phoneme → ngữ cảnh 256 chiều (int8).</li>
+      <li><b>duration_predictor</b> — dự đoán độ dài từng đoạn.</li>
+      <li><b>vector_estimator</b> — flow matching, 16 bước Euler + classifier-free guidance (int8).</li>
+      <li><b>codec_decoder</b> — latent → waveform 24 kHz (fp16).</li>
+    </ol>
+    <p>Toàn bộ chạy trong Web Worker bằng WASM. Trên host có COOP/COEP (ví dụ <code>python3 serve.py</code>) ONNX Runtime dùng nhiều luồng; GitHub Pages không gửi hai header đó nên chạy một luồng — chậm hơn nhưng vẫn đúng kết quả.</p>
+    <p class="muted">Code port: MIT (INNORIA). VieNeu-TTS và sea-g2p: Apache-2.0. ONNX Runtime: MIT. Xem <a href="https://github.com/INNORIA/vieneu4browser/blob/main/NOTICE.md">NOTICE</a>.</p>
+  </section>
+</main>
+
+<script src="app.js"></script>
 </body>
 </html>

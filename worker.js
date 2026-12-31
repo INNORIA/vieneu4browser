@@ -1,75 +1,98 @@
-importScripts('./assets/ort.wasm.min.js');
-ort.env.wasm.wasmPaths = new URL('./assets/', location.href).href;
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-let session, vocab;
+/*!
+ * vieneu4browser — worker.js
+ *
+ * Web Worker chạy toàn bộ pipeline VieNeu-TTS v3 Nano:
+ *   G2P (engine/g2p.js) → ONNX Runtime Web (engine/pipeline.js).
+ * Tải weights + từ điển phiên âm một lần rồi phục vụ các yêu cầu synth.
+ */
+'use strict';
 
-async function load() {
-  const [model, dictionary] = await Promise.all([
-    ort.InferenceSession.create('./assets/mms-tts-vie-int8.onnx', { executionProviders: ['wasm'] }),
-    fetch('./assets/vocab.json').then(r => r.json())
-  ]);
-  session = model;
-  vocab = dictionary;
-  postMessage({ ready: true });
+importScripts('assets/ort.wasm.min.js', 'engine/g2p_data.js', 'engine/g2p.js', 'engine/pipeline.js');
+
+const ORT = self.ort;
+ORT.env.wasm.wasmPaths = new URL('assets/', self.location).href;
+ORT.env.wasm.proxy = false;
+ORT.env.logLevel = 'error';
+
+// Pages không gửi COOP/COEP → không có SharedArrayBuffer → về 1 luồng.
+const canThread = self.crossOriginIsolated && typeof SharedArrayBuffer === 'function';
+ORT.env.wasm.numThreads = canThread ? Math.min(4, navigator.hardwareConcurrency || 4) : 1;
+
+let pipeline = null;
+let voiceData = null;
+
+const post = (msg, transfer) => self.postMessage(msg, transfer || []);
+
+/** Giải nén gzip trong trình duyệt (DecompressionStream, có everywhere từ 2023). */
+async function gunzip(bytes) {
+  if (!self.DecompressionStream) return bytes;
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-// Limit the length of each inference and preserve a pause between sentences.
-function split(text) {
-  const digits = 'không một hai ba bốn năm sáu bảy tám chín'.split(' ');
-  const parts = [];
-  const normalized = text.normalize('NFC').toLowerCase().replace(/\d/g, d => ` ${digits[d]} `);
-  for (let phrase of normalized.split(/[.!?;:\n…]+/)) {
-    phrase = Array.from(phrase, c => c in vocab ? c : ' ').join('').replace(/\s+/g, ' ').trim();
-    while (phrase.length > 100) {
-      let cut = phrase.lastIndexOf(' ', 100);
-      if (cut < 40) cut = 100;
-      parts.push(phrase.slice(0, cut));
-      phrase = phrase.slice(cut).trim();
-    }
-    if (/[a-zÀ-ỹ]/u.test(phrase)) parts.push(phrase);
-  }
-  return parts;
+async function init() {
+  post({ type: 'status', message: 'Đang nạp bảng phiên âm…' });
+  const [config, constants, voices] = await Promise.all(
+    ['engine/config.json', 'engine/constants.json', 'engine/voices_v3_nano.json']
+      .map((u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`Không tải được ${u}`); return r.json(); }))
+  );
+  voiceData = voices;
+  const gz = new Uint8Array(await (await fetch('engine/g2p_lexicon.tsv.gz')).arrayBuffer());
+  const tsv = new TextDecoder().decode(await gunzip(gz));
+  const nWords = self.NanoG2P.init(tsv);
+
+  pipeline = new NanoPipeline(ORT, {
+    config, constants, voices,
+    weightsDir: 'weights/',
+    manifest: await fetch('weights/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  });
+  await pipeline.load((label, loaded, total) => post({ type: 'progress', label, loaded, total }));
+  post({
+    type: 'ready',
+    threads: ORT.env.wasm.numThreads,
+    lexiconWords: nWords,
+    defaultVoice: pipeline.defaultVoice,
+    voices: Object.entries(pipeline.voices).map(([name, v]) => ({
+      name, description: v.description || '', gender: v.gender || '',
+    })),
+  });
 }
 
-async function synthesize(text) {
-  const phrases = split(text);
-  if (!phrases.length) throw new Error('Hãy nhập một câu tiếng Việt.');
-  const start = performance.now();
-  const clips = [];
-  for (const phrase of phrases) {
-    postMessage({ progress: `${clips.length + 1}/${phrases.length}` });
-    // VITS Vietnamese tokenizer: blank ID 0 before, between and after characters.
-    const ids = new BigInt64Array(phrase.length * 2 + 1);
-    for (let i = 0; i < phrase.length; ++i) ids[2 * i + 1] = BigInt(vocab[phrase[i]]);
-    const feeds = {};
-    for (const name of session.inputNames) {
-      const data = name === 'input_ids' ? ids : new BigInt64Array(ids.length).fill(1n);
-      feeds[name] = new ort.Tensor('int64', data, [1, ids.length]);
-    }
-    const outputs = await session.run(feeds);
-    const audio = outputs.waveform.data;
-    if (!audio.length || !audio.every(Number.isFinite) || !audio.some(x => Math.abs(x) > 0.001)) {
-      throw new Error('Không tạo được âm thanh. Hãy thử câu khác.');
-    }
-    clips.push(audio.slice());
-    Object.values(outputs).forEach(t => t.dispose());
-  }
-  const gap = 4000;
-  const samples = new Float32Array(clips.reduce((n, c) => n + c.length, 0) + (clips.length - 1) * gap);
-  let offset = 0;
-  for (const clip of clips) {
-    samples.set(clip, offset);
-    offset += clip.length + gap;
-  }
-  postMessage({ samples, elapsed: performance.now() - start }, [samples.buffer]);
-}
-
-onmessage = async ({ data }) => {
+self.onmessage = async (e) => {
+  const msg = e.data || {};
   try {
-    if (!session) await load();
-    await synthesize(data);
-  } catch (error) {
-    console.error(error);
-    postMessage({ error: error.message || 'Không thể chạy mô hình trên trình duyệt này.' });
+    if (msg.type === 'load') {
+      await init();
+    } else if (msg.type === 'synth') {
+      if (!pipeline || !pipeline.ready) throw new Error('Model chưa nạp xong');
+      const t0 = performance.now();
+      const opts = msg.opts || {};
+      const result = await pipeline.synthesize(msg.text, {
+        ...opts,
+        onChunk: opts.stream
+          ? (i, n, samples, chunkText) => {
+            // Sao chép: buffer gốc còn dùng để ghép thành wav cuối.
+            const copy = samples.slice();
+            post({ type: 'chunk', id: msg.id, i, n, chunkText }, [copy.buffer]);
+          }
+          : undefined,
+      });
+      post({
+        type: 'result',
+        id: msg.id,
+        samples: result.samples,
+        sampleRate: result.sampleRate,
+        chunks: result.chunks,
+        seed: result.seed,
+        chunkTexts: result.chunkTexts,
+        chunkGaps: result.chunkGaps,
+        chunkMeta: result.chunkMeta,
+        elapsedMs: Math.round(performance.now() - t0),
+      }, [result.samples.buffer]);
+    } else {
+      throw new Error(`Yêu cầu không rõ: ${msg.type}`);
+    }
+  } catch (err) {
+    post({ type: 'error', id: msg.id, message: String((err && err.message) || err) });
   }
 };

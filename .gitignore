@@ -6,3 +6,6 @@ node_modules/
 *.wav
 audio/
 tools/
+engine/g2p_lexicon.tsv
+weights/*
+!weights/manifest.json

@@ -1,23 +1,58 @@
-Dự án vieneu4browser chứa thành phần từ các nguồn sau:
+# NOTICE — thành phần bên thứ ba
 
-## Mô hình
+Bản port này chỉ chứa **code suy luận** (G2P + ONNX Runtime Web). Toàn bộ
+trọng số mô hình tải lúc chạy từ Cloudflare R2 (URL trong
+`weights/manifest.json`) và không phân phối lại trong git.
 
-- **MMS-TTS Vietnamese** (`assets/mms-tts-vie-int8.onnx`, `assets/vocab.json`)
-  - Nguồn: Meta — https://huggingface.co/facebook/mms-tts-vie
-  - Bản ONNX INT8 + vocab: Xenova — https://huggingface.co/Xenova/mms-tts-vie
-  - Giấy phép: **CC BY-NC 4.0** — https://creativecommons.org/licenses/by-nc/4.0/
-  - ⚠️ Chỉ được dùng **phi thương mại**.
+## VieNeu-TTS v3 Nano
 
-## Thư viện
+- Nguồn: <https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano> ·
+  code gốc: <https://github.com/pnnbao97/VieNeu-TTS>
+- Giấy phép: **Apache-2.0**.
+- `weights/*.onnx` được tạo lại từ 4 graph FP32 gốc
+  (`text_encoder`, `duration_predictor`, `vector_estimator`, `codec_decoder`)
+  bằng `scripts/build_weights.py` — lượng tử hoá int8 (MatMul/Gemm) và FP16
+  (codec). Recipe mô tả trong `README.md`.
+- Codec decoder trong model gốc đến từ MOSS-TTSD (Apache-2.0), phân phối lại
+  nguyên vẹn trong upstream.
+- Bản gốc watermark âm thanh đầu ra; port này **bỏ** bước watermark vì chỉ là
+  phép cộng biên độ nhỏ sau decode, không ảnh hưởng nội dung. Người dùng demo
+  cần tuân thủ điều khoản upstream khi dùng giọng này trong sản phẩm.
 
-- **ONNX Runtime Web** 1.22.0 (`assets/ort.wasm.min.js`, `assets/ort-wasm-simd-threaded.wasm`, `assets/ort-wasm-simd-threaded.mjs`)
-  - Bản quyền: Microsoft Corporation
-  - Giấy phép: MIT — xem `assets/LICENSE-ORT.txt`
+## sea-g2p (frontend phiên âm)
 
-## Font
+- Nguồn: <https://github.com/pnnbao97/sea-g2p>, commit
+  `3c5acd8135d64c4ce62ebe965c70c67fd9d01d1c` (bản mà VieNeu-TTS 3.x pin).
+- Giấy phép: **Apache-2.0**.
+- `engine/g2p.js` là port JavaScript trung thành của phần frontend tiếng Việt
+  (chuẩn hoá, translit, phiên âm). `engine/g2p_data.js` và
+  `engine/g2p_lexicon.tsv.gz` sinh lại bằng `tools/gen_g2p_assets.py` (giữ local,
+  không đóng gói vào repo) từ đúng revision, hash pin từng file nguồn.
 
-- **Be Vietnam Pro** (`assets/fonts/`)
-  - Tác giả: Be Vietnam Pro Project Authors — https://github.com/bettergui/BeVietnamPro
-  - Giấy phép: SIL Open Font License 1.1 — xem `assets/OFL.txt`
+### Từ điển phiên âm
 
-Mã nguồn của dự án (không tính `assets/`) được cấp phép theo giấy phép MIT trong `LICENSE`.
+`engine/g2p_lexicon.tsv.gz` (~366 903 mục) dẫn xuất từ từ điển IPA nhúng trong
+`sea_g2p.bin` của sea-g2p (gốc là dữ liệu CMUdict-IPA cho tiếng Anh và dữ liệu
+phiên âm tiếng Việt của dự án). Phần tiếng Anh bị cắt bớt để vừa trình duyệt:
+giữ 10 000 từ phổ biến nhất (danh sách kiểu google-10000-english,
+<https://github.com/first20hours/google-10000-english>, MIT) và mọi từ ≤ 6 ký
+tự. Bản đầy đủ nằm trong sea-g2p, phân phối theo Apache-2.0.
+
+## ONNX Runtime Web 1.22.0
+
+- File: `assets/ort.wasm.min.js`, `assets/ort-wasm-simd-threaded.{wasm,mjs}`.
+- Giấy phép: **MIT** — bản copy trong `licenses/MIT-onnxruntime.txt`.
+- Nguồn: <https://github.com/microsoft/onnxruntime>.
+
+## Font Be Vietnam Pro
+
+- File: `assets/fonts/BeVietnamPro-{Regular,SemiBold,Bold}.ttf`.
+- Giấy phép: **SIL Open Font License 1.1** — bản copy trong
+  `licenses/OFL-BeVietnamPro.txt`.
+- Tác giả: The Be Vietnam Pro Project Authors
+  (<https://github.com/bettergui/BeVietnamPro>).
+
+## Code của repo này
+
+`engine/`, `app.js`, `worker.js`, `index.html`, `style.css`, `serve.py`,
+`scripts/`: **MIT**, Copyright (c) 2026 INNORIA — xem `LICENSE`.
