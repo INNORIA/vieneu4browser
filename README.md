@@ -96,8 +96,11 @@ High Quality ~1,65× theo RTF. Kết quả không phải đánh giá nghe mù. L
 per-channel chỉ đổi trọng số vector_estimator nhưng quyết định chất lượng cuối —
 độ chính xác của text_encoder gần như không ảnh hưởng tới log-mel.
 
-Trên trình duyệt (ORT Web, 4 luồng WASM, câu 6,3 s): High Quality RTF 0.20,
-Ultra RTF 0.33; cùng nội dung giọng đọc, đã phát trực tiếp.
+Trên trình duyệt (câu 6,3 s, 4 luồng WASM): High Quality RTF 0,20, Ultra RTF 0,33
+(1,65×). Trên GitHub Pages — trang không có COOP/COEP nên chỉ 1 luồng — High
+Quality RTF 0,67 và Ultra RTF 0,96, tức Ultra gần như thời gian thực; tải lần đầu
+đo được 38,5 s (HQ) và 51,8 s (Ultra) trên mạng thử. Cùng nội dung giọng đọc, đã
+phát trực tiếp.
 
 ### Tái tạo weights
 

@@ -127,9 +127,9 @@
     <h2>Cách hoạt động</h2>
     <p>Văn bản được chuẩn hoá và phiên âm bằng bản port JavaScript của <code>sea-g2p</code> (frontend tiếng Việt mà VieNeu-TTS dùng), rồi đưa qua bốn graph ONNX:</p>
     <ol>
-      <li><b>text_encoder</b> — phoneme → ngữ cảnh 256 chiều (int8).</li>
+      <li><b>text_encoder</b> — phoneme → ngữ cảnh 256 chiều (int8, bản Ultra: fp16).</li>
       <li><b>duration_predictor</b> — dự đoán độ dài từng đoạn.</li>
-      <li><b>vector_estimator</b> — flow matching, 16 bước Euler + classifier-free guidance (int8).</li>
+      <li><b>vector_estimator</b> — flow matching, 16 bước Euler + classifier-free guidance (int8 per-channel, bản Ultra: fp16).</li>
       <li><b>codec_decoder</b> — latent → waveform 24 kHz (fp16).</li>
     </ol>
     <p>Toàn bộ chạy trong Web Worker bằng WASM. Trên host có COOP/COEP (ví dụ <code>python3 serve.py</code>) bạn chọn được số luồng WASM trong thẻ model; GitHub Pages không gửi hai header đó nên chạy một luồng — chậm hơn nhưng vẫn đúng kết quả. Từng đoạn phát ra ngay khi tổng hợp xong (Web Audio), và bảng <em>Chỉ số tổng hợp</em> cho biết thời gian của từng graph.</p>
