@@ -23,6 +23,17 @@ Mở http://127.0.0.1:18764/ trong trình duyệt hiện đại hỗ trợ WebAs
 
 Sửa nội dung rồi bấm **Tạo giọng nói** (hoặc Ctrl/Cmd + Enter), chờ tạo xong rồi bấm Phát hoặc Tải WAV. Tốc độ chỉ áp dụng khi nghe, không thay đổi tệp WAV. Nên viết số thành chữ vì demo đọc từng chữ số. Giới hạn 500 ký tự mỗi lần.
 
+## Triển khai
+
+Đây là site tĩnh, nhưng host **phải gửi COOP/COEP** để bật SharedArrayBuffer và đa luồng:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+File `_headers` đã có sẵn cho Cloudflare Pages / Netlify. Nếu host không gửi header (ví dụ GitHub Pages), worker tự chạy 1 luồng — vẫn hoạt động, chỉ chậm hơn.
+
 ## Cấu trúc
 
 ```
